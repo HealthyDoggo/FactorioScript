@@ -24,6 +24,7 @@ library
   exposed-modules:
       AST
       Infer
+      Subst
       Types
   other-modules:
       Paths_factorioscript
