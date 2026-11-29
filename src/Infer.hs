@@ -8,7 +8,6 @@ import Control.Monad.Except
 import qualified Data.Set as Set
 import qualified Data.Map as Map
 import Data.Text (pack)
-import Data.Data (typeOf2)
 
 type Infer = ExceptT TypeError (State Int) -- Int is carried in a state so it can be incremented to stay unique
 {- The above Monad describes a computation that either fails, returning Left (a TypeError) or returns the passed type.
@@ -123,7 +122,7 @@ infer e x = case x of
     If cond tr fl           -> do
         (sc, tc) <- infer e cond
         (st, tt) <- infer (apply sc e) tr
-        (sf, tf) <- infer (apply (st `compose` sc) e) fl -- all substitutinos applied to env.
+        (sf, tf) <- infer (apply (st `compose` sc) e) fl -- all substitutions applied to env.
         sc' <- unify tc TBool -- type of condition should be bool.
         s' <- unify tt tf -- return types of each branch should be the same.
         return (s' `compose` sc' `compose` sf `compose` st `compose` sc, apply s' tt)
