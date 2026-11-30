@@ -127,8 +127,12 @@ infer e x = case x of
         s' <- unify tt tf -- return types of each branch should be the same.
         return (s' `compose` sc' `compose` sf `compose` st `compose` sc, apply s' tt)
 
-    Let rec binding body    -> undefined -- TODO
-    Pragma _ expr           -> infer expr   
+    Let binding body    -> do
+        (sd, ed) <- inferGroup e binding -- this returns a TypeEnv not a type as it is a list of definitions
+        (sb, tb) <- infer (apply sd ed) body
+        return (sb `compose` sd, tb)
+
+    Pragma _ expr           -> infer e expr   
 
 inferDef :: TypeEnv -> Def -> Infer (Subst, TypeEnv)
 inferDef = undefined -- TODO

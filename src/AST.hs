@@ -43,7 +43,7 @@ data Expr
     | BinOp Binop Expr Expr
     | UnOp Unop Expr
     | If Expr Expr Expr
-    | Let Bool [Def] Expr -- list of defs to allow for let ... and ... and ... in 
+    | Let Binding Expr -- list of defs to allow for let ... and ... and ... in 
     | Pragma Pragma Expr
     deriving (Show, Eq, Ord)
 
