@@ -8,6 +8,8 @@ import Control.Monad.Except
 import qualified Data.Set as Set
 import qualified Data.Map as Map
 import Data.Text (pack)
+import Control.Monad ( foldM )
+
 
 type Infer = ExceptT TypeError (State Int) -- Int is carried in a state so it can be incremented to stay unique
 {- The above Monad describes a computation that either fails, returning Left (a TypeError) or returns the passed type.
@@ -16,10 +18,8 @@ State Int is here as the original monad. If the operation couldn't fail, it woul
 Now, instead, it is something roughly like State Int (Either TypeError Type). -}
 
 -- function for running type logic in the Infer monad
-runInfer :: Infer (Subst, Type) -> Either TypeError Scheme
-runInfer m = case evalState {- runs within state -} (runExceptT m) {- run within ExceptT -} 0 {- start counter at 0 -} of
-    Left err -> Left err
-    Right res -> Right $ generalise emptyEnv res -- generalise resolved type
+runInfer :: Infer a -> Either TypeError a
+runInfer m = evalState {- runs within state -} (runExceptT m) {- run within ExceptT -} 0 {- start counter at 0 -}
 --------------------------------------------
 -- helpers for inference
 -------------------------------------------
@@ -41,7 +41,7 @@ instantiate (Forall vs t) = do
     const fresh curries to return a function that always returns fresh as const ignores second arg.
     Essentially, it creates the scheme with fresh variables where the existing names were. This is used for polymorphism,
     so that each use of a variable gets a new type variable which allows its type to change on each use (polymorphism). -}
-    let s = Set.fromList (zip vs tvs) -- map from variables to fresh type variables
+    let s = Map.fromList (zip vs tvs) -- map from variables to fresh type variables
     return (apply s t) -- applies the substitution of var:tvar to the scheme. 
 
 generalise :: TypeEnv -> Type -> Scheme -- generalise a type scheme, making it forall
@@ -134,17 +134,67 @@ infer e x = case x of
 
     Pragma _ expr           -> infer e expr   
 
-inferDef :: TypeEnv -> Def -> Infer (Subst, TypeEnv)
-inferDef = undefined -- TODO
+inferDef :: TypeEnv -> Def -> Infer (Subst, Type)
+inferDef e d = do
+    ptvs <- mapM (const fresh) (defParams d) -- create fresh parameter type variables
+    let e' = foldl extend e [ (n, Forall [] t ) | (n, t) <- zip (defParams d) ptvs] -- extend environment with the PTVs zipped with their var names
+    (s, tb) <- infer e' (defBody d) -- infer the binding body
+    return (s, foldr TArr tb (apply s ptvs)) -- fold from right rather than left so goes through all params then result type
 
 inferGroup :: TypeEnv -> Binding -> Infer (Subst, TypeEnv)
-inferGroup = undefined -- TODO
+{- Given we are taking a binding here, we need to handle the possibility of recursion. Without placeholders, infer would run infinitely trying to infer f when it is referenced within itself. So here,
+we give it a placeholder type variable so that it gets resolved to something when it is called upon. In valid recursive functions, this will eventually be unified based on how the output is used.
+This allows for the possibility of infinite types, which is why the occurs check is necessary to catch these. -}
+inferGroup e (Binding rec defs) = do
+    -- if recursive, each definition gets a fresh type now
+    tvs <- if rec then mapM (const fresh) defs else return [] -- note that return just wraps in monad, doesn't end function a la python
+
+    -- zip stops at shorter list, preventing this from making unwanted changes with empty tvs
+    let e' = foldl extend e [ (defName d, Forall [] t) | (d, t) <- zip defs tvs ] -- foldl because extend takes one arg.
+    -- "let new typeenv = old env extended by a scheme for a (for now) non-generalised type t (from tvs) and name d (from incoming defs list)"
+
+    -- helper to: inferDef, apply its substitution to the env, and add to our list of types
+    let step (s, ts) d = do
+            (sd, td) <- inferDef (apply s e') d
+            return (sd `compose` s, ts ++ [td])
+
+    (subst, types) <- foldM step (nullSubst, []) defs
+
+
+    -- now, what we learned has to be applied to all types in case we learned about a function's type in its usage in a mutual recursion e.g.
+
+    -- helper to unify all substituted types and the placeholder variables from earlier. This ensures that function's types are linked to their placeholders
+    let substApp s (tv, t) = do
+            s' <- unify (apply s tv) (apply s t) -- apply substitution to prevent stale types from being used and overgeneralised falsely
+            return (s' `compose` s)
+    
+    subst' <- foldM substApp subst (zip tvs types)
+
+
+    let types' = apply subst' types
+        env = apply subst' e
+        schemes = map (generalise env) types'
+        finalEnv = foldl extend env (zip (map defName defs) schemes)
+    
+    return (subst', finalEnv)
+    
 
 --------------------------------------------
 -- more
 --------------------------------------------
 
 inferProgram :: Program -> Either TypeError TypeEnv -- essentially the main() function of inference
-inferProgram = undefined -- TODO
+inferProgram p = runInfer (go emptyEnv p)
+
+
+go :: TypeEnv -> Program -> Infer TypeEnv
+go env []                       = return env
+go env (TopBinding b : rest)    = do
+    (s, e') <- inferGroup env b
+    go (apply s e') rest
+
+go env (TopDecl d : rest)       = do
+    let e' = extend env (ioName d, Forall [] (annToType $ ioType d))
+    go e' rest
 
 
