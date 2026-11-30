@@ -57,8 +57,3 @@ emptyEnv = TypeEnv empty
 nullSubst :: Subst
 nullSubst = empty
 
-compose :: Subst -> Subst -> Subst -- i.e. produce the subsitutiton formed by applying 2 substitutions
-s1 `compose` s2 = Data.Map.map (apply s1) s2 `union` s1 -- union of s1 applied to s2 and s1.
-{- compose = apply s2 then s1. here, we apply s1 to s2 to handle cases where e.g. a variable
-in s2 is solved for in s1, and then we do the union of this with the new substitution s1. it's
-newer, so we do not apply s2 to it. -}

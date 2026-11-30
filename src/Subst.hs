@@ -44,3 +44,10 @@ occursCheck a t = a `Set.member` ftv t -- check if a is a member of t to avoid i
 just for generalisation purposes as it does, technically, work on all members of the substitutable class as it just calls ftv. -}
 -- an example: f x = x x. type of x = a. x is used as an arg for a, so a = a -> b. substitute a, a = (a -> b) -> b, infinitely recurses.
 
+compose :: Subst -> Subst -> Subst -- i.e. produce the subsitutiton formed by applying 2 substitutions
+s1 `compose` s2 = Map.map (apply s1) s2 `Map.union` s1 -- union of s1 applied to s2 and s1.
+{- compose = apply s2 then s1. here, we apply s1 to s2 to handle cases where e.g. a variable
+in s2 is solved for in s1, and then we do the union of this with the new substitution s1. it's
+newer, so we do not apply s2 to it. -}
+
+
