@@ -66,6 +66,9 @@ test-suite factorioscript-test
   main-is: Spec.hs
   other-modules:
       Helpers
+      InferSpec
+      SubstSpec
+      TypesSpec
       Paths_factorioscript
   autogen-modules:
       Paths_factorioscript
